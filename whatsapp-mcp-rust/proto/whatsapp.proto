@@ -1,0 +1,218 @@
+syntax = "proto3";
+
+package whatsapp;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+service WhatsAppService {
+  // Message operations
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  rpc SendFile(SendFileRequest) returns (SendFileResponse);
+  rpc SendAudio(SendAudioRequest) returns (SendAudioResponse);
+
+  // Media operations
+  rpc DownloadMedia(DownloadMediaRequest) returns (DownloadMediaResponse);
+
+  // Query operations - these will use direct SQLite access in Rust
+  // But we define them here for future flexibility
+  rpc SearchContacts(SearchContactsRequest) returns (SearchContactsResponse);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  rpc ListChats(ListChatsRequest) returns (ListChatsResponse);
+  rpc GetChat(GetChatRequest) returns (Chat);
+  rpc GetDirectChatByContact(GetDirectChatByContactRequest) returns (Chat);
+  rpc GetContactChats(GetContactChatsRequest) returns (GetContactChatsResponse);
+  rpc GetLastInteraction(GetLastInteractionRequest) returns (GetLastInteractionResponse);
+  rpc GetMessageContext(GetMessageContextRequest) returns (MessageContextResponse);
+
+  // Real-time event streaming
+  rpc StreamEvents(google.protobuf.Empty) returns (stream WhatsAppEvent);
+}
+
+// Send operations
+message SendMessageRequest {
+  string recipient = 1;
+  string message = 2;
+}
+
+message SendMessageResponse {
+  bool success = 1;
+  string message = 2;
+  string message_id = 3;
+}
+
+message SendFileRequest {
+  string recipient = 1;
+  string media_path = 2;
+  string caption = 3;
+}
+
+message SendFileResponse {
+  bool success = 1;
+  string message = 2;
+  string message_id = 3;
+}
+
+message SendAudioRequest {
+  string recipient = 1;
+  string audio_path = 2;
+}
+
+message SendAudioResponse {
+  bool success = 1;
+  string message = 2;
+  string message_id = 3;
+}
+
+// Media operations
+message DownloadMediaRequest {
+  string message_id = 1;
+  string chat_jid = 2;
+}
+
+message DownloadMediaResponse {
+  bool success = 1;
+  string message = 2;
+  string file_path = 3;
+  string media_type = 4;
+}
+
+// Query operations
+message SearchContactsRequest {
+  string query = 1;
+}
+
+message SearchContactsResponse {
+  repeated Contact contacts = 1;
+}
+
+message Contact {
+  string phone_number = 1;
+  string name = 2;
+  string jid = 3;
+}
+
+message ListMessagesRequest {
+  optional string after = 1;
+  optional string before = 2;
+  optional string sender_phone_number = 3;
+  optional string chat_jid = 4;
+  optional string query = 5;
+  int32 limit = 6;
+  int32 page = 7;
+  bool include_context = 8;
+  int32 context_before = 9;
+  int32 context_after = 10;
+}
+
+message ListMessagesResponse {
+  repeated Message messages = 1;
+}
+
+message Message {
+  google.protobuf.Timestamp timestamp = 1;
+  string sender = 2;
+  string content = 3;
+  bool is_from_me = 4;
+  string chat_jid = 5;
+  string id = 6;
+  optional string chat_name = 7;
+  optional string media_type = 8;
+  optional string filename = 9;
+}
+
+message ListChatsRequest {
+  optional string query = 1;
+  int32 limit = 2;
+  int32 page = 3;
+  bool include_last_message = 4;
+  string sort_by = 5;
+}
+
+message ListChatsResponse {
+  repeated Chat chats = 1;
+}
+
+message Chat {
+  string jid = 1;
+  string name = 2;
+  optional google.protobuf.Timestamp last_message_time = 3;
+  optional string last_message = 4;
+  optional string last_sender = 5;
+  optional bool last_is_from_me = 6;
+  bool is_group = 7;
+}
+
+message GetChatRequest {
+  string chat_jid = 1;
+  bool include_last_message = 2;
+}
+
+message GetDirectChatByContactRequest {
+  string sender_phone_number = 1;
+}
+
+message GetContactChatsRequest {
+  string jid = 1;
+  int32 limit = 2;
+  int32 page = 3;
+}
+
+message GetContactChatsResponse {
+  repeated Chat chats = 1;
+}
+
+message GetLastInteractionRequest {
+  string jid = 1;
+}
+
+message GetLastInteractionResponse {
+  optional Message message = 1;
+}
+
+message GetMessageContextRequest {
+  string message_id = 1;
+  int32 before = 2;
+  int32 after = 3;
+}
+
+message MessageContextResponse {
+  Message target_message = 1;
+  repeated Message before_messages = 2;
+  repeated Message after_messages = 3;
+}
+
+// Event streaming
+message WhatsAppEvent {
+  google.protobuf.Timestamp timestamp = 1;
+  oneof event {
+    MessageEvent message_event = 2;
+    ConnectionEvent connection_event = 3;
+    GroupEvent group_event = 4;
+    ReceiptEvent receipt_event = 5;
+  }
+}
+
+message MessageEvent {
+  Message message = 1;
+  string event_type = 2; // "received", "sent"
+}
+
+message ConnectionEvent {
+  string status = 1; // "connected", "disconnected", "logged_out"
+  optional string reason = 2;
+}
+
+message GroupEvent {
+  string chat_jid = 1;
+  string event_type = 2; // "participant_added", "participant_removed", "name_changed"
+  optional string participant = 3;
+  optional string new_name = 4;
+}
+
+message ReceiptEvent {
+  string message_id = 1;
+  string chat_jid = 2;
+  string receipt_type = 3; // "delivery", "read"
+  google.protobuf.Timestamp timestamp = 4;
+}
